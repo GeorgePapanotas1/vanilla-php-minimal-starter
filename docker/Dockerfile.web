@@ -1,0 +1,28 @@
+FROM php:8.3-apache
+
+# Enable Apache mods
+RUN a2enmod rewrite
+
+# Install utilities used in dev
+RUN apt-get update && apt-get install -y git unzip libzip-dev \
+    && docker-php-ext-install zip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Composer
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# Set docroot
+WORKDIR /var/www/html
+
+# Apache docroot -> /var/www/html/public
+ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
+RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
+    && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
+
+# Copy (in compose we bind mount, but this allows image build without bind)
+COPY . /var/www/html
+
+# Install deps (will use bind mount cache on dev)
+RUN composer install --no-interaction --prefer-dist
+
+EXPOSE 80
